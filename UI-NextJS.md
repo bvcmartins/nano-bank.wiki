@@ -12,7 +12,7 @@ refresh are all **server actions** that call the [[Core-API]] and store tokens i
 ```mermaid
 flowchart TB
     subgraph browser[Browser]
-        PAGES["/ splash · /auth/signup · /auth/signin<br/>/dashboard (protected) · /privacy · /terms · /health"]
+        PAGES["/ splash · /auth/signup · /auth/signin<br/>/dashboard + /dashboard/accounts + /dashboard/credit (protected)<br/>/privacy · /terms · /health"]
         HF[Header/Footer<br/>auth-aware]
         TC[TokenCountdown<br/>client component]
     end
@@ -22,10 +22,11 @@ flowchart TB
         JWTLIB["lib/jwt.ts<br/>decode exp claim server-side"]
         COOKIE[(httpOnly cookies<br/>access_token · refresh_token)]
     end
-    API[nano-bank API · :8081<br/>/api/v1/auth/* · /customers]
+    API[nano-bank API · :8081<br/>/api/v1/auth/* · /customers · /accounts]
 
     PAGES --> PROXY
     PAGES --> ACT
+    PAGES -->|/dashboard · /accounts · /credit<br/>server-side fetch| API
     ACT --> API
     ACT --> COOKIE
     PAGES -->|/dashboard load| JWTLIB
@@ -66,6 +67,27 @@ sequenceDiagram
 (protected; shows a `loading.tsx` skeleton during the session check) · `/privacy` +
 `/terms` (static) · `/health` (pings the API's `/health`).
 
+### Account & credit dashboards (PR #42)
+`/dashboard` and its children render the customer's accounts by calling
+**`GET /api/v1/accounts`** server-side (Bearer token pulled from the session cookie), then
+splitting the result by `account_type` (`chequing` / `savings` / `credit_card` — snake_case,
+matching the API's serde enums). Every one of these pages calls `requireSession()` first, so
+**the three-layer gate applies unchanged**. Money fields arrive as JSON **strings**
+(`rust_decimal`) and are parsed with `parseFloat(x || "0")`.
+
+- **`/dashboard`** — snapshot with two linked cards: *Cash & Savings* (summed
+  `chequing`+`savings` balances + active-account count) and *Credit Cards* (total used
+  balance + card count).
+- **`/dashboard/accounts`** — Cash & Savings list; per-account balance, type, and a `status`
+  badge (`active` / `frozen`).
+- **`/dashboard/credit`** — Credit-card list. `GET /api/v1/accounts` returns the lightweight
+  `AccountSummary` (no limit/available fields), so this page **fans out one
+  `GET /api/v1/accounts/:id` per card** to read `overdraft_limit` (which doubles as the credit
+  limit) and available balance — an **N+1 fetch**, accepted as a known cost for now.
+- **`/dashboard/accounts/create` · `/dashboard/accounts/[id]` · `/dashboard/credit/[id]`** —
+  **placeholder templates** (back-link + heading/ID only); forms and detail views are not yet
+  wired to the API.
+
 ### Server-side auth (`src/actions/auth.ts`)
 Sign-up, sign-in, logout, refresh are **Next server actions** calling
 `/api/v1/auth/*` + `/api/v1/customers` directly. On sign-in the API's `access_token` /
@@ -98,6 +120,15 @@ npm run dev`, open `http://localhost:3000`, `/health` to confirm API reachabilit
 - **Zero tests** yet — Playwright golden-path (signup → signin → countdown → logout) is the
   intended next step.
 - `lucide-react` is added but unused; "Learn More" on the splash is a dead link.
+- **Account/credit detail + create pages are placeholders** — `/dashboard/accounts/create`,
+  `/dashboard/accounts/[id]`, `/dashboard/credit/[id]` render only chrome; no forms or
+  per-account data yet.
+- **Credit dashboard is N+1** — one `GET /api/v1/accounts/:id` per card to fetch limits.
+- **Fetch errors conflate 401 and infra failures** — the account snapshot/list fetches set a
+  single `fetchError` flag for any non-OK response and show one generic "make sure the API
+  server is running" message, rather than distinguishing "unauthorized" from "error" the way
+  `lib/session.ts`'s `verifySession` does. Low impact (a token would have to expire in the
+  window just after `requireSession()`), but it reverses that deliberate distinction.
 
 ## Where to go next
 - The auth endpoints it drives: **[[Core-API]]**
