@@ -21,6 +21,27 @@ component-by-component detail.
 
 ---
 
+## Full system architecture
+
+![nano-bank — full system architecture](nano-bank-architecture.png)
+
+A single high-resolution map of every service and how it's wired: the Core API and
+its Ledger / Rail / FraudCheck ports, the two peer ledger backends (modern + legacy
+core), the C-suite officer agents (**CFO, COO, CTO merged to `main`; CXO and CEO
+still open PRs — #77, #78**), the personal-manager agent stack, and the two sibling
+repos this page's table doesn't yet cover — **`nano-bank-crm`** (a working
+metadata-driven CRM, reading the bank over the back-office service-token API) and
+**`nano-bank-fraud-engine`** (a working rules-based decisioning service wired
+through the FraudCheck port). Solid = live on `main`; dashed = an external process,
+an offline tool, or an open PR not yet merged. Click through to view at full
+resolution — it's built to be read zoomed in.
+
+*Generated 2026-08-24 from `origin/main` plus each sibling repo's current state.
+The table and prose below this point predate it and still describe CRM and the
+fraud engine as "planned" — see the diagram for what's actually running.*
+
+---
+
 ## System map
 
 ```mermaid
